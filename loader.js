@@ -387,7 +387,26 @@
         message.compileStart = performance.now();
       }
 
-      module = await gpacFactory(params);
+      /* The full solver's loader has always caught a factory failure; this one
+       * let it escape as an unhandled rejection, so a side module that could not
+       * be linked posted nothing at all and the page waited until it timed out -
+       * which is how the midi and avif demos failed in silence. Report it the
+       * same way, with the missing symbols as data when the error carries them
+       * (see dylink_report.js). */
+      try {
+        module = await gpacFactory(params);
+      } catch (e) {
+        console.log(e);
+        if (ENVIRONMENT_IS_WORKER) {
+          postMessage({
+            exit_code: -1,
+            printErr: "WORKER EXCEPTION in libgpac: " + (e.stack || e),
+            error: { name: e.name, message: e.message, missingSymbols: e.missingSymbols || null, sideModules: e.sideModules || null }
+          });
+          return;
+        }
+        throw e;
+      }
       timings.moduleReady = performance.now();
       const FS = module['FS'];
 
