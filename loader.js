@@ -442,7 +442,15 @@
         registerFilter("fin", "_fin_register");
         const src = m.data.src;
         const response = await fetch(src);
-        var fname = src.split('/').pop();
+        /* the name GPAC opens: the URL's last segment, without query or
+         * fragment, decoded, and with only the characters a file name keeps
+         * everywhere - GPAC turns a "%20" back into a space it then cannot
+         * open, and a query would hide the extension it goes by */
+        var fname = src.split('#')[0].split('?')[0].split('/').pop();
+        try {
+          fname = decodeURIComponent(fname);
+        } catch (e) { }
+        fname = fname.replace(/[^A-Za-z0-9._-]/g, '_') || 'input';
         const data = await response.arrayBuffer();
         FS.writeFile(fname, new Uint8Array(data));
         args.push("-i");
