@@ -15,7 +15,7 @@ endif()
 
 # Pages name the solver with its whole version, using="mm_solver_minimal_<x.y.z>": keep it
 # equal to "version" in mm_solver_minimal.json.
-set(VERSION "1.0.2")
+set(VERSION "1.0.3")
 set(MODULE mm_solver_minimal_${VERSION})
 
 set(USE_DEBUG "-g")
@@ -59,18 +59,19 @@ SET(JS_RUNTIME
 
 set_target_properties( ${MODULE}
                             PROPERTIES
-                                LINK_FLAGS "${USE_FLAGS} --js-library=${CMAKE_CURRENT_SOURCE_DIR}/dylink_report.js -fexceptions -sALLOW_MEMORY_GROWTH -sMAIN_MODULE=2 -sEXPORT_NAME=libgpac -sUSE_ZLIB=1 --no-entry -sMODULARIZE=1 -sEXPORTED_FUNCTIONS=[${EXPORTED_FUNCTIONS}] --extern-post-js=${JS_RUNTIME} -sEXPORTED_RUNTIME_METHODS=${EXTERNAL_RUNTIME} -sERROR_ON_UNDEFINED_SYMBOLS=0 -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=_emscripten_fs_load_embedded_files -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=5MB -Wl,--export=getTempRet0 -Wl,--export=setTempRet0 -Wl,--export=exit -Wl,--export=__cxa_begin_catch -Wl,--export=__cxa_find_matching_catch_2 -Wl,--export=__cxa_find_matching_catch_3 -Wl,--export=__cxa_throw -Wl,--export=__resumeException -Wl,--export=_Znam -Wl,--export=_ZdaPv -Wl,--export=__cxa_atexit"
+                                LINK_FLAGS "${USE_FLAGS} --js-library=${CMAKE_CURRENT_SOURCE_DIR}/dylink_report.js --js-library=${CMAKE_CURRENT_SOURCE_DIR}/dylink_compiled.js -fexceptions -sALLOW_MEMORY_GROWTH -sMAIN_MODULE=2 -sEXPORT_NAME=libgpac -sUSE_ZLIB=1 --no-entry -sMODULARIZE=1 -sEXPORTED_FUNCTIONS=[${EXPORTED_FUNCTIONS}] --extern-post-js=${JS_RUNTIME} -sEXPORTED_RUNTIME_METHODS=${EXTERNAL_RUNTIME} -sERROR_ON_UNDEFINED_SYMBOLS=0 -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=_emscripten_fs_load_embedded_files -sINITIAL_MEMORY=33554432 -sSTACK_SIZE=5MB -Wl,--export=getTempRet0 -Wl,--export=setTempRet0 -Wl,--export=exit -Wl,--export=__cxa_begin_catch -Wl,--export=__cxa_find_matching_catch_2 -Wl,--export=__cxa_find_matching_catch_3 -Wl,--export=__cxa_throw -Wl,--export=__resumeException -Wl,--export=_Znam -Wl,--export=_ZdaPv -Wl,--export=__cxa_atexit"
                                 )
 
 
 
 
-# The two JavaScript files below go into the link but are not sources, so make
+# The JavaScript files below go into the link but are not sources, so make
 # did not know the output depended on them: editing loader.js and running make
 # reported "Built target" and left the old solver in place.
 set_property(TARGET ${MODULE} APPEND PROPERTY LINK_DEPENDS
   ${CMAKE_CURRENT_BINARY_DIR}/loader.js
-  ${CMAKE_CURRENT_SOURCE_DIR}/dylink_report.js)
+  ${CMAKE_CURRENT_SOURCE_DIR}/dylink_report.js
+  ${CMAKE_CURRENT_SOURCE_DIR}/dylink_compiled.js)
 target_link_libraries(${MODULE}
   ${CMAKE_CURRENT_SOURCE_DIR}/lib/libgpac_static.a
 )

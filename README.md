@@ -3,20 +3,34 @@ The solver select an optimal arrangement of filters to decode a given source.
 ## Publishing it as a runtime
 
 `solver_minimal.json` makes this directory a **runtime** for the Bevara registry: the
-main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.2"`.
+main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.3"`.
 
 ```bash
 source <emsdk 6.0.8>/emsdk_env.sh      # third_parties/emsdk_vers.txt
-bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.2.js and .wasm, signs, uploads
+bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.3.js and .wasm, signs, uploads
 ```
 
 The version is the generation (`set(VERSION "1")` in CMakeLists.txt), the
 licence comes from `LICENCE`, and the built-in filters from `loader.js`.
-Filters whose `"using"` names `mm_solver_minimal_1.0.2` can only be published once this
+Filters whose `"using"` names `mm_solver_minimal_1.0.3` can only be published once this
 runtime is.
 
 ## Versions
 
+- **1.0.3**: the side modules are compiled from their Response
+  (`WebAssembly.compileStreaming`), all at once while the solver compiles,
+  and handed to the dynamic linker already compiled (`dylink_compiled.js`
+  replaces emscripten's `$asyncLoad`): a browser keeps the compiled code of a
+  module from one visit to the next only when it was compiled that way, so
+  1.0.2 compiled every side module again on each visit. A response not served
+  as `application/wasm`, a browser without `compileStreaming`, or a module
+  over the 8 MB Chrome accepts to instantiate synchronously on the main thread
+  is loaded from its bytes, as before. The time taken for each module is
+  reported in `message.timings.sideModules`. A source URL whose fragment
+  starts with `/` is written under the name that follows: the universal tags give a source
+  taken out of a `.bvr` container as a `blob:` URL, whose last segment is a
+  UUID, and GPAC goes by the extension. Filters built for 1.0.1 and 1.0.2
+  load unchanged.
 - **1.0.2**: the source is written to the solver's file system under the last
   segment of its URL without query or fragment, percent-decoded, with every
   character other than `A-Z a-z 0-9 . _ -` replaced by `_`. 1.0.1 kept the

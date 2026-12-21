@@ -242,17 +242,62 @@
       return JSON.parse(res);
     }
 
+    /* A side module, compiled from its Response. The dynamic linker fetches
+     * the bytes and compiles them with WebAssembly.instantiate(bytes), but a
+     * browser keeps the compiled code of a module from one visit to the next
+     * only when it was compiled from its Response (Chrome keys it by URL):
+     * the HTTP cache spared the download, and every visit compiled the module
+     * again. dylink_compiled.js hands the result over to the linker.
+     *
+     * compileStreaming refuses a response that is not served as
+     * application/wasm - a blob: URL from a .bvr container, a server that
+     * does not know the type - and an older browser may lack it: the bytes
+     * are then compiled as before. If that fails too, the result is null and
+     * the linker fetches the module itself, reporting the error as it always
+     * has.
+     *
+     * The linker instantiates a compiled module with new WebAssembly.Instance(),
+     * which Chrome refuses on the main thread for a module over 8 MB. Called
+     * with no imports, the constructor tells without instantiating anything:
+     * the refusal is a RangeError, any other error is about the imports - a
+     * side module always imports its memory. Such a module is left to the
+     * linker, which loads it from its bytes as before.
+     *
+     * Each module handed over is recorded in `record`. */
+    function compileSideModule(url, record) {
+      const start = performance.now();
+      const options = { credentials: "same-origin" };   // as the linker fetches
+      let streamed = true;
+      return (WebAssembly.compileStreaming ? WebAssembly.compileStreaming(fetch(url, options)) : Promise.reject())
+        .catch(() => {
+          streamed = false;
+          return fetch(url, options)
+            .then(response => response.ok ? response.arrayBuffer() : Promise.reject())
+            .then(bytes => WebAssembly.compile(bytes));
+        })
+        .then(compiled => {
+          if (ENVIRONMENT_IS_WEB) {
+            try { new WebAssembly.Instance(compiled, {}); } catch (e) { if (e instanceof RangeError) return null; }
+          }
+          record.push({ url: url, ms: performance.now() - start, streamed: streamed });
+          return compiled;
+        }, () => null);
+    }
+
     async function init(m) {
       /* Horodatage des grandes etapes, remis a l'appelant avec le message
        * final (message.timings) pour les mesures de performance :
        *   init        reception du message "init"
+       *   sideModules un releve par side module que le chargeur a compile et
+       *               remis a l'editeur de liens : url, ms (telechargement et
+       *               compilation), streamed (depuis la Response, ou les octets)
        *   moduleReady solveur instancie, side modules lies, runtime pret
        *   mainStart   entree dans gpac main() (resolution du graphe + decodage)
        *   firstSegment premier segment media remis a MSE (progressif seulement)
        *   done        gpac_done
        * performance.now() est relatif a l'origine temporelle du contexte (page
        * ou worker) : timeOrigin permet de recaler sur celle de la page. */
-      const timings = { timeOrigin: performance.timeOrigin, init: performance.now() };
+      const timings = { timeOrigin: performance.timeOrigin, init: performance.now(), sideModules: [] };
       const message = {
       };
       const params = m.data.module ? m.data.module : {};
@@ -387,6 +432,17 @@
         message.compileStart = performance.now();
       }
 
+      /* All the side modules start downloading and compiling now, while the
+       * solver compiles, where the linker would fetch and compile them one
+       * after the other once the solver is instantiated (see
+       * compileSideModule). Keyed by the URL the linker asks for. */
+      const compiledSideModules = {};
+      for (const lib of params.dynamicLibraries || []) {
+        const url = params.locateFile(lib, "");
+        if (!compiledSideModules[url]) compiledSideModules[url] = compileSideModule(url, timings.sideModules);
+      }
+      params["compiledSideModules"] = compiledSideModules;
+
       /* The full solver's loader has always caught a factory failure; this one
        * let it escape as an unhandled rejection, so a side module that could not
        * be linked posted nothing at all and the page waited until it timed out -
@@ -445,8 +501,15 @@
         /* the name GPAC opens: the URL's last segment, without query or
          * fragment, decoded, and with only the characters a file name keeps
          * everywhere - GPAC turns a "%20" back into a space it then cannot
-         * open, and a query would hide the extension it goes by */
-        var fname = src.split('#')[0].split('?')[0].split('/').pop();
+         * open, and a query would hide the extension it goes by.
+         * A fragment that starts with '/' names the file instead: a blob: URL
+         * - the tags give one for the source of a .bvr container - has a
+         * UUID where the name would be, and GPAC goes by the extension, so
+         * the tags append "#/<file name>", which fetch() does not send. */
+        const fragment = src.indexOf('#') >= 0 ? src.slice(src.indexOf('#') + 1) : '';
+        var fname = fragment.charAt(0) === '/'
+          ? fragment.split('/').pop()
+          : src.split('#')[0].split('?')[0].split('/').pop();
         try {
           fname = decodeURIComponent(fname);
         } catch (e) { }
