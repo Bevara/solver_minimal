@@ -6,7 +6,7 @@ The solver select an optimal arrangement of filters to decode a given source.
 main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.3"`.
 
 ```bash
-source <emsdk 6.0.8>/emsdk_env.sh      # third_parties/emsdk_vers.txt
+source <emsdk 7.0.5>/emsdk_env.sh      # third_parties/emsdk_vers.txt
 bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.3.js and .wasm, signs, uploads
 ```
 
