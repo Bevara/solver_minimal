@@ -404,7 +404,7 @@
           message.decodeEnd = performance.now();
         }
 
-        if (m.data.dst) {
+        if (m.data.dst && !m.data.metadataOnly) {
           try {
             const res = FS.readFile(m.data.dst, { encoding: "binary" });
             if (m.data.mime_type) {
@@ -421,12 +421,58 @@
           }
         }
 
+        /* What the file says of itself (metadata.cpp), null if no filter
+         * reads it. A solver before this one leaves the member out. */
+        message["metadata"] = JSON.parse(module.ccall('get_metadata', 'string', [], []));
+
         if (ENVIRONMENT_IS_WORKER) {
           postMessage(message);
         } else if (ENVIRONMENT_IS_WEB) {
           on_done_resolve(message);
         }
       };
+
+      /* metadata: true asks for the metadata as soon as they are read, long
+       * before the end of the session: null then means that no filter gives
+       * any, undefined that the session died before it could tell, for the
+       * reason given. They go to m.data.onMetadata, or as a message of their
+       * own from a worker; an older page does not ask and gets none. */
+      let metadataTold = !m.data.metadata;
+      function tellMetadata(found, reason) {
+        if (metadataTold) return;
+        metadataTold = true;
+        if (ENVIRONMENT_IS_WORKER) {
+          postMessage({ metadata: found, metadataError: reason });
+        } else if (m.data.onMetadata) {
+          m.data.onMetadata(found, reason);
+        }
+      }
+      params["on_metadata"] = (json) => tellMetadata(JSON.parse(json));
+
+      /* A trap in a filter kills the main loop without a word to the page:
+       * the exception goes to the browser, and gpac_done never comes. The
+       * error does not name its session, and several may share the page, so
+       * the test is whether this one still turns afterwards. Twice: a filter
+       * may hold the thread for seconds, and the timer then fires before the
+       * loop has had its turn. */
+      if (m.data.metadata) {
+        const scope = ENVIRONMENT_IS_WORKER ? self : window;
+        const onError = (e) => {
+          if (metadataTold) {
+            scope.removeEventListener("error", onError);
+            return;
+          }
+          if (timings.mainStart === undefined) return;
+          const turns = module._session_turns();
+          const check = (again) => {
+            if (module._session_turns() != turns) return;
+            if (again) setTimeout(check, 500, false);
+            else tellMetadata(undefined, "the session crashed" + (e.error && e.error.message ? ": " + e.error.message : " on an exception"));
+          };
+          setTimeout(check, 1000, true);
+        };
+        scope.addEventListener("error", onError);
+      }
 
       if (m.data.bench == true) {
         message.compileStart = performance.now();
@@ -615,6 +661,10 @@
 
         //FIXME
         module["gpac_done"] = params["gpac_done"];
+        module["on_metadata"] = params["on_metadata"];
+        /* metadataOnly: the usual session, stopped at the metadata - the filter
+         * that reads the file gives them before any decoder runs */
+        if (m.data.metadata) module._watch_metadata(m.data.metadataOnly ? 1 : 0);
 
         GPAC.stack = module.stackSave();
         args.unshift("gpac");

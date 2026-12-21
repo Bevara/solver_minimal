@@ -500,6 +500,9 @@ SET(SOLVER
     '_get_properties'
     '_set_properties'
     '_destroy'
+    '_get_metadata'
+    '_watch_metadata'
+    '_session_turns'
 )
 
 SET(EXTERNAL_FN

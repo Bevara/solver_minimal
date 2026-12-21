@@ -87,6 +87,10 @@ static u64 run_start_time = 0;
 //Bevara
 GF_Filter *dst;
 
+//metadata.cpp: what the filters found in the file
+const char *get_metadata(void);
+void check_metadata(void);
+
 #ifdef GPAC_CONFIG_EMSCRIPTEN
 static Bool has_console;
 void SET_CONSOLE(int code)
@@ -380,6 +384,7 @@ static void em_main_loop(void*arg)
 	window_swap = GF_FALSE;
 	while (session && run) {
 		GF_Err e = gf_fs_run(session);
+		check_metadata();
 
 		if (gf_fs_is_last_task(session)) {
 			if (em_fetch_in_flight()) break;
@@ -1088,6 +1093,9 @@ exit:
 		gf_fs_print_stats(session);
 	if (dump_graph)
 		gf_fs_print_connections(session);
+
+	//the pids go with the session, and the page asks after its end
+	get_metadata();
 
 	if (exit_nocleanup && nb_loops == 0) {
 			gf_fs_stop(session);

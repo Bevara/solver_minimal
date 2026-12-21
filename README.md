@@ -3,20 +3,34 @@ The solver select an optimal arrangement of filters to decode a given source.
 ## Publishing it as a runtime
 
 `solver_minimal.json` makes this directory a **runtime** for the Bevara registry: the
-main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.3"`.
+main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.4"`.
 
 ```bash
 source <emsdk 6.0.8>/emsdk_env.sh      # third_parties/emsdk_vers.txt
-bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.3.js and .wasm, signs, uploads
+bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.4.js and .wasm, signs, uploads
 ```
 
 The version is the generation (`set(VERSION "1")` in CMakeLists.txt), the
 licence comes from `LICENCE`, and the built-in filters from `loader.js`.
-Filters whose `"using"` names `mm_solver_minimal_1.0.3` can only be published once this
+Filters whose `"using"` names `mm_solver_minimal_1.0.4` can only be published once this
 runtime is.
 
 ## Versions
 
+- **1.0.4**: what the file says of itself goes to the page (`metadata()` of
+  the universal tags). A filter that reads a format sets a string property,
+  `Metadata`, a JSON object, on its output pid; `metadata.cpp` merges those
+  of the session and the loader gives them, as `metadata`, in the final
+  message (`null` if no filter gives any; a solver before 1.0.4 leaves the
+  member out). A page that asks with `metadata: true` gets them as soon as
+  they are set, before the decoding: through `onMetadata` in the page, as a
+  message `{ metadata }` from a worker; `null` once data reach the end of the
+  chain without any, and `undefined` with `metadataError` when a trap kills
+  the session. `metadataOnly: true` stops the session there.
+  `get_properties(["pids"])` describes the output pids of every filter with
+  all their properties, and `get_properties(["metadata"])` returns the
+  metadata during the session and after its end. Filters built for 1.0.1 to
+  1.0.3 load unchanged.
 - **1.0.3**: the side modules are compiled from their Response
   (`WebAssembly.compileStreaming`), all at once while the solver compiles,
   and handed to the dynamic linker already compiled (`dylink_compiled.js`

@@ -43,6 +43,8 @@ extern "C"
   void sendPlay();
   void sendPause();
   void sendVolume(const char *);
+  const char *describe_pids();
+  const char *get_metadata();
   
   
   GF_Filter *gf_fs_get_filter(GF_FilterSession *session, uint32_t idx);
@@ -214,6 +216,20 @@ extern "C"
         else if (strcmp(property, "height") == 0)
         {
           out.AddMember(Value("height"), Value(getHeight()), out.GetAllocator());
+        }
+        // the pids of the session and their properties, see metadata.cpp
+        else if (strcmp(property, "pids") == 0)
+        {
+          Document pids(&r);
+          pids.Parse(describe_pids());
+          out.AddMember(Value("pids"), pids, r);
+        }
+        // what the file says of itself, null if no filter reads it
+        else if (strcmp(property, "metadata") == 0)
+        {
+          Document metadata(&r);
+          metadata.Parse(get_metadata());
+          out.AddMember(Value("metadata"), metadata, r);
         }
         else if (strcmp(property, "reports") == 0)
         {
