@@ -74,7 +74,7 @@ runtime is.
 ## Provenance of lib/libgpac_static.a
 
 The static GPAC library is prebuilt and checked in. It is built from the player's
-GPAC tree (`filters/third_parties/gpac`, branch `raw`, commit fad110570) with
+GPAC tree (`filters/third_parties/gpac`, branch `raw`, commit 444433bcd) with
 
 ```bash
 emconfigure <gpac>/configure --enable-pic --disable-all --enable-fin --enable-fout \
