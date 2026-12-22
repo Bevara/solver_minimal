@@ -503,6 +503,10 @@ SET(SOLVER
     '_get_metadata'
     '_watch_metadata'
     '_session_turns'
+    '_enable_defer'
+    '_defer_register'
+    '_defer_done'
+    '_defer_cap_names'
 )
 
 SET(EXTERNAL_FN

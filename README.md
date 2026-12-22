@@ -3,20 +3,23 @@ The solver select an optimal arrangement of filters to decode a given source.
 ## Publishing it as a runtime
 
 `solver_minimal.json` makes this directory a **runtime** for the Bevara registry: the
-main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.5"`.
+main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.7"`.
 
 ```bash
 source <emsdk 7.0.5>/emsdk_env.sh      # third_parties/emsdk_vers.txt
-bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.5.js and .wasm, signs, uploads
+bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.7.js and .wasm, signs, uploads
 ```
 
 The version is the generation (`set(VERSION "1")` in CMakeLists.txt), the
 licence comes from `LICENCE`, and the built-in filters from `loader.js`.
-Filters whose `"using"` names `mm_solver_minimal_1.0.5` can only be published once this
+Filters whose `"using"` names `mm_solver_minimal_1.0.7` can only be published once this
 runtime is.
 
 ## Versions
 
+- **1.0.7**: can look for its filters while it runs, in the catalog the page
+  gives (`defer`, see `resolver.js`); without it nothing changes. Filters built
+  for 1.0.1 to 1.0.6 load unchanged.
 - **1.0.5**: GPAC at its upstream of 2026-12-12 (ABI 19.2), built with Emscripten
   7.0.5. Filters built for 1.0.1 to 1.0.4 load unchanged.
 - **1.0.4**: what the file says of itself goes to the page (`metadata()` of
@@ -59,7 +62,7 @@ runtime is.
 ## Provenance of lib/libgpac_static.a
 
 The static GPAC library is prebuilt and checked in. It is built from the player's
-GPAC tree (`filters/third_parties/gpac`, branch `raw`, commit 9bb60bb5a) with
+GPAC tree (`filters/third_parties/gpac`, branch `raw`, commit fad110570) with
 
 ```bash
 emconfigure <gpac>/configure --enable-pic --disable-all --enable-fin --enable-fout \

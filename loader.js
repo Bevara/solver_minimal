@@ -13,6 +13,7 @@
    * On garde donc une reference locale, prise avant qu'un autre script ne
    * puisse ecraser le global. */
   const gpacFactory = libgpac;
+  const resolverFactory = bevaraResolver;   // resolver.js
   const ENVIRONMENT_IS_WEB = typeof window == 'object';
   const ENVIRONMENT_IS_WORKER = typeof importScripts == 'function';
 
@@ -226,7 +227,12 @@
         [prop]);
     }
 
+    /* asked for by the page while a module is loading: nothing more is linked */
+    let destroyed = false;
+
     function destroy() {
+      destroyed = true;
+      if (!module) return;
       return module.ccall('destroy', // name of C function
         null, // return type
         [], // argument types
@@ -265,26 +271,35 @@
      *
      * Each module handed over is recorded in `record`. */
     function compileSideModule(url, record) {
+      return compileFrom(url, { credentials: "same-origin" }, record)   // as the linker fetches
+        .then(compiled => instantiable(compiled) ? compiled : null, () => null);
+    }
+
+    function compileFrom(url, options, record) {
       const start = performance.now();
-      const options = { credentials: "same-origin" };   // as the linker fetches
       let streamed = true;
       return (WebAssembly.compileStreaming ? WebAssembly.compileStreaming(fetch(url, options)) : Promise.reject())
         .catch(() => {
           streamed = false;
           return fetch(url, options)
-            .then(response => response.ok ? response.arrayBuffer() : Promise.reject())
+            .then(response => response.ok ? response.arrayBuffer() : Promise.reject(new Error("HTTP " + response.status)))
             .then(bytes => WebAssembly.compile(bytes));
         })
         .then(compiled => {
-          if (ENVIRONMENT_IS_WEB) {
-            try { new WebAssembly.Instance(compiled, {}); } catch (e) { if (e instanceof RangeError) return null; }
-          }
           record.push({ url: url, ms: performance.now() - start, streamed: streamed });
           return compiled;
-        }, () => null);
+        });
+    }
+
+    function instantiable(compiled) {
+      if (ENVIRONMENT_IS_WEB) {
+        try { new WebAssembly.Instance(compiled, {}); } catch (e) { if (e instanceof RangeError) return false; }
+      }
+      return true;
     }
 
     async function init(m) {
+      destroyed = false;
       /* Horodatage des grandes etapes, remis a l'appelant avec le message
        * final (message.timings) pour les mesures de performance :
        *   init        reception du message "init"
@@ -393,6 +408,7 @@
       let on_done_reject = null;
 
       params["gpac_done"] = (code) => {
+        ended = true;
         //const props  = getProperty(["width", "height"]);
         if (code) console.log('(exit code ' + code + ')');
 
@@ -424,6 +440,14 @@
         /* What the file says of itself (metadata.cpp), null if no filter
          * reads it. A solver before this one leaves the member out. */
         message["metadata"] = JSON.parse(module.ccall('get_metadata', 'string', [], []));
+
+        /* A pid nothing could be found for does not stop the others, and a
+         * session that wrote nothing ends without an error of its own. */
+        const unresolved = resolved.filter(r => r.error).map(r => r.error);
+        if (unresolved.length) {
+          message["printErr"] = unresolved.join("\n");
+          if ("blob" in message && !message["blob"] && !code) message["exit_code"] = 1;
+        }
 
         if (ENVIRONMENT_IS_WORKER) {
           postMessage(message);
@@ -488,6 +512,60 @@
         if (!compiledSideModules[url]) compiledSideModules[url] = compileSideModule(url, timings.sideModules);
       }
       params["compiledSideModules"] = compiledSideModules;
+
+      /* defer: { index, patents } - the page names no module, or not all of
+       * them: those the file needs are looked for in a catalog, as the session
+       * finds out what the file holds (see resolver.js and defer.c). */
+      let resolver = null;
+      const resolved = [];
+      let ended = false;
+      if (m.data.defer) {
+        const DOWNLOAD_TIMEOUT_MS = 120000;
+        const limited = (options) => typeof AbortSignal != "undefined" && AbortSignal.timeout
+          ? Object.assign({ signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) }, options) : options;
+        resolver = resolverFactory.createResolver(m.data.defer, {
+          solver: "@MODULE@",
+          base: ENVIRONMENT_IS_WEB ? document.baseURI : self.location.href,
+          /* gpac/tools.h: GF_NOT_FOUND, GF_FILTER_NOT_FOUND */
+          NOT_FOUND: -53,
+          FILTER_NOT_FOUND: -11,
+          fetch: (url) => fetch(url, limited({ credentials: "same-origin" })),
+          names: () => JSON.parse(module.ccall('defer_cap_names', 'string', [], [])),
+          gone: () => ended || destroyed,
+          log: (text) => console.log("defer: " + text),
+          /* told as it happens: a session that plays in a loop never ends */
+          progress: (done) => {
+            if (ENVIRONMENT_IS_WEB) window.dispatchEvent(new CustomEvent("bevaradefer", { detail: Object.assign({}, done) }));
+          },
+          answer: (request, filter) => module.ccall('defer_done', 'number', ['number', 'string'], [request, filter]),
+          /* Everything that may refuse the module is done here, before it is
+           * linked; what is returned links it. */
+          prepare: async (url, integrity) => {
+            const record = [];
+            const options = { credentials: "same-origin" };
+            if (integrity) options.integrity = integrity;
+            const compiled = await compileFrom(url, limited(options), record);
+            const missing = module.missingSymbols(compiled);
+            if (missing.required.length) throw new Error("it needs symbols @MODULE@ does not export: " + missing.required.slice(0, 10).join(", "));
+            if (instantiable(compiled)) compiledSideModules[params.locateFile(url, "")] = Promise.resolve(compiled);
+            return async () => {
+              if (ended || destroyed) throw new Error("the session is over");
+              const start = performance.now();
+              await module.linkSideModule(url);
+              const filters = module.ccall('defer_register', 'string', [], []).split(",").filter(Boolean);
+              const result = { url: url, filters: filters, compileMs: record[0].ms, linkMs: performance.now() - start };
+              if (missing.functions.length) result.missingFunctions = missing.functions;
+              return result;
+            };
+          }
+        }, resolved);
+        timings.defer = resolved;
+      }
+      params["on_unresolved"] = (json) => {
+        if (!resolver) return false;
+        resolver.resolve(JSON.parse(json));
+        return true;
+      };
 
       /* The full solver's loader has always caught a factory failure; this one
        * let it escape as an unhandled rejection, so a side module that could not
@@ -662,6 +740,11 @@
         //FIXME
         module["gpac_done"] = params["gpac_done"];
         module["on_metadata"] = params["on_metadata"];
+        module["on_unresolved"] = params["on_unresolved"];
+        if (resolver) {
+          module._enable_defer();
+          resolver.start();
+        }
         /* metadataOnly: the usual session, stopped at the metadata - the filter
          * that reads the file gives them before any decoder runs */
         if (m.data.metadata) module._watch_metadata(m.data.metadataOnly ? 1 : 0);
