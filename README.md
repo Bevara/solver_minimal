@@ -3,20 +3,22 @@ The solver select an optimal arrangement of filters to decode a given source.
 ## Publishing it as a runtime
 
 `solver_minimal.json` makes this directory a **runtime** for the Bevara registry: the
-main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.4"`.
+main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.5"`.
 
 ```bash
-source <emsdk 6.0.8>/emsdk_env.sh      # third_parties/emsdk_vers.txt
-bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.4.js and .wasm, signs, uploads
+source <emsdk 7.0.5>/emsdk_env.sh      # third_parties/emsdk_vers.txt
+bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.5.js and .wasm, signs, uploads
 ```
 
 The version is the generation (`set(VERSION "1")` in CMakeLists.txt), the
 licence comes from `LICENCE`, and the built-in filters from `loader.js`.
-Filters whose `"using"` names `mm_solver_minimal_1.0.4` can only be published once this
+Filters whose `"using"` names `mm_solver_minimal_1.0.5` can only be published once this
 runtime is.
 
 ## Versions
 
+- **1.0.5**: GPAC at its upstream of 2026-12-12 (ABI 19.2), built with Emscripten
+  7.0.5. Filters built for 1.0.1 to 1.0.4 load unchanged.
 - **1.0.4**: what the file says of itself goes to the page (`metadata()` of
   the universal tags). A filter that reads a format sets a string property,
   `Metadata`, a JSON object, on its output pid; `metadata.cpp` merges those
@@ -56,9 +58,16 @@ runtime is.
 
 ## Provenance of lib/libgpac_static.a
 
-The static GPAC library is prebuilt. It reports `GPAC 26.08-DEV` with the
-revision string `release`, so the exact GPAC commit is not recorded in the
-binary. It is presumably built from the player's GPAC tree
-(`filters/third_parties/gpac`, commit 5a9988d13 at the time of writing) -
-**to confirm**, with the configure options, before relying on a published
-build for compliance.
+The static GPAC library is prebuilt and checked in. It is built from the player's
+GPAC tree (`filters/third_parties/gpac`, branch `raw`, commit 9bb60bb5a) with
+
+```bash
+emconfigure <gpac>/configure --enable-pic --disable-all --enable-fin --enable-fout \
+  --enable-writegen --enable-resample --enable-reframer --enable-log --disable-qjs \
+  --use-png=no --use-jpeg=no --use-vorbis=no --disable-ogg --use-xvid=no \
+  --disable-sdl --extra-libs=-sERROR_ON_UNDEFINED_SYMBOLS=0
+emmake make lib
+```
+
+under the Emscripten release named in `filters/third_parties/emsdk_vers.txt`.
+Rebuild it whenever that tree or that toolchain moves.

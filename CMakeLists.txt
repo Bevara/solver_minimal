@@ -15,7 +15,7 @@ endif()
 
 # Pages name the solver with its whole version, using="mm_solver_minimal_<x.y.z>": keep it
 # equal to "version" in mm_solver_minimal.json.
-set(VERSION "1.0.4")
+set(VERSION "1.0.5")
 set(MODULE mm_solver_minimal_${VERSION})
 
 set(USE_DEBUG "-g")
