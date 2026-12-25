@@ -201,6 +201,24 @@
 
   ansiHTML.reset();
 
+  /* The whole source, read at once. Chrome can end a body early and call it done:
+   * the page's own media element left the start of the file in the cache, and a
+   * server that compresses it (GitHub Pages) answers the request for the rest
+   * with the whole file, compressed, which Chrome cannot append. Fewer bytes than
+   * announced is how it shows; the file is then asked again without the cache.
+   * The longer of the two is kept: where the page may not see Content-Encoding,
+   * the length announced is the compressed one, and can be more than the file. */
+  async function readSource(url, options) {
+    const response = await fetch(url, options);
+    const data = new Uint8Array(await response.arrayBuffer());
+    if (response.ok && !response.headers.get("content-encoding") && data.length < +response.headers.get("content-length")) {
+      const again = await fetch(url, Object.assign({}, options, { cache: "no-store" })).catch(() => null);
+      const whole = again && again.ok ? await again.arrayBuffer().catch(() => null) : null;
+      if (whole && whole.byteLength > data.length) return { response: again, data: new Uint8Array(whole) };
+    }
+    return { response, data };
+  }
+
   async function initSolver() {
 
 
@@ -819,7 +837,6 @@
       if (m.data.src) {
         registerFilter("fin", "_fin_register");
         const src = m.data.src;
-        const response = previous ? null : await fetch(src);
         /* the name GPAC opens: the URL's last segment, without query or
          * fragment, decoded, and with only the characters a file name keeps
          * everywhere - GPAC turns a "%20" back into a space it then cannot
@@ -836,7 +853,7 @@
           fname = decodeURIComponent(fname);
         } catch (e) { }
         fname = fname.replace(/[^A-Za-z0-9._-]/g, '_') || 'input';
-        if (!previous) kept.data = new Uint8Array(await response.arrayBuffer());
+        if (!previous) kept.data = (await readSource(src)).data;
         FS.writeFile(fname, kept.data, { canOwn: true });
         kept.name = fname;
         args.push("-i");
