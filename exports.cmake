@@ -506,6 +506,7 @@ SET(SOLVER
     '_enable_defer'
     '_defer_register'
     '_defer_done'
+    '_defer_identify'
     '_defer_cap_names'
 )
 

@@ -3,20 +3,24 @@ The solver select an optimal arrangement of filters to decode a given source.
 ## Publishing it as a runtime
 
 `solver_minimal.json` makes this directory a **runtime** for the Bevara registry: the
-main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.9"`.
+main module that accessors link against, named by pages as `using="mm_solver_minimal_1.0.10"`.
 
 ```bash
 source <emsdk 7.0.5>/emsdk_env.sh      # third_parties/emsdk_vers.txt
-bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.9.js and .wasm, signs, uploads
+bevara publish --build                  # builds .bevara/.build/mm_solver_minimal_1.0.10.js and .wasm, signs, uploads
 ```
 
 The version is the generation (`set(VERSION "1")` in CMakeLists.txt), the
 licence comes from `LICENCE`, and the built-in filters from `loader.js`.
-Filters whose `"using"` names `mm_solver_minimal_1.0.9` can only be published once this
+Filters whose `"using"` names `mm_solver_minimal_1.0.10` can only be published once this
 runtime is.
 
 ## Versions
 
+- **1.0.10**: a file is told by its extension, by the type the server gives, which was lost,
+  and by its first bytes, compared with the `signatures` of the catalog (see
+  `guesses()` in `resolver.js`). A file with a wrong extension or none is found. A
+  catalog without signatures works as before; filters load unchanged.
 - **1.0.7**: can look for its filters while it runs, in the catalog the page
   gives (`defer`, see `resolver.js`); without it nothing changes. Filters built
   for 1.0.1 to 1.0.6 load unchanged.
@@ -74,8 +78,8 @@ runtime is.
 ## Provenance of lib/libgpac_static.a
 
 The static GPAC library is prebuilt and checked in. Its sources, GPAC (LGPL) with
-our changes, are public: [Bevara/Access-open](https://github.com/Bevara/Access-open/tree/mm_solver-1.0.18),
-branch `mm_solver-1.0.18`, commit 444433bcd. It is built from them with
+our changes, are public: [Bevara/Access-open](https://github.com/Bevara/Access-open/tree/mm_solver-1.0.19),
+branch `mm_solver-1.0.19`, commit 87eee5f81, with `lib/gpac-file-signatures.patch` applied. It is built from them with
 
 ```bash
 emconfigure <gpac>/configure --enable-pic --disable-all --enable-fin --enable-fout \
